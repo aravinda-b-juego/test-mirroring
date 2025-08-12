@@ -1,0 +1,63 @@
+#!/usr/bin/env sh
+
+if [ "$#" -ne 2 ]; then
+  echo "Usage: $0 <project-id> <project-name>"
+  exit 1
+fi
+
+project_id=$1
+project_name=$2
+project_name_upper=$(echo "$project_name" | tr '[:lower:]' '[:upper:]')
+
+echo "project-id: $project_id"
+echo "project-name: $project_name"
+
+# List of input files to update (each on a new line)
+files="
+.github/workflows/local-deploy-dev.yml
+API.csproj
+aws-lambda-tools-defaults.json
+docker-compose.yml
+Dockerfile
+README.md
+serverless.template
+"
+
+# Detect OS for sed compatibility
+if [ "$(uname)" = "Darwin" ]; then
+  IS_MAC_OS=true
+else
+  IS_MAC_OS=false
+fi
+
+echo "Updated files:"
+# Loop files
+while IFS= read -r file; do
+  if [ -f "$file" ]; then
+
+    before=$(cksum "$file")
+
+    if [ "$IS_MAC_OS" = true ]; then
+      sed -i '' \
+        -e "s/starter-template/${project_name}/g" \
+        -e "s/STARTER-TEMPLATE/${project_name_upper}/g" \
+        -e "s/000-\(${project_name}\)/${project_id}-\1/g" \
+        -e "s/000-\(${project_name_upper}\)/${project_id}-\1/g" \
+        "$file"
+    else
+      sed -i \
+        -e "s/starter-template/${project_name}/g" \
+        -e "s/STARTER-TEMPLATE/${project_name_upper}/g" \
+        -e "s/000-\(${project_name}\)/${project_id}-\1/g" \
+        -e "s/000-\(${project_name_upper}\)/${project_id}-\1/g" \
+        "$file"
+    fi
+
+    after=$(cksum "$file")
+    
+    [ "$before" != "$after" ] && echo "  $file"
+
+  fi
+done <<EOF
+$files
+EOF

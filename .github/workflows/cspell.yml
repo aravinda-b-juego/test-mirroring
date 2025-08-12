@@ -1,0 +1,32 @@
+name: 'Check spelling'
+on: # rebuild any PRs and main branch changes
+  pull_request:
+
+jobs:
+  spellcheck: # run the action
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Run cspell and save output
+        id: spellcheck
+        run: |
+          npx -y cspell "**/*.cs" "**/*.json" --no-color --no-progress > cspell-output.txt
+          if [ $? -eq 0 ]; then
+            echo "cspell: No known spelling mistakes" > cspell-output.txt 
+          fi
+        continue-on-error: true
+
+      - name: Comment on PR
+        uses: https://github.com/thollander/actions-comment-pull-request.git@v3
+        with:
+           file-path: cspell-output.txt
+           mode: upsert
+           comment-tag: 'cspell-check'
+    
+      
+      - name: Fail job if cspell had issues
+        if: steps.spellcheck.outcome == 'failure'
+        run: |
+          echo "Spelling errors found"
+          exit 1

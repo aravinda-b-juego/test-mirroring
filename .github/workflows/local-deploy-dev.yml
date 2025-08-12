@@ -1,0 +1,67 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+        - deployment-dev
+
+env:
+  HOST: 10.19.0.106
+  USER: administrator
+  PROJECT_ID: 000-STARTER-TEMPLATE/00-00-01/API/
+  DIR: /home/administrator/TEAM-3
+  DOCKER_IMAGE: 000-starter-template-00-00-01
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: update config
+        uses: onlyutkarsh/patch-files-action@v1.0.1
+        with:
+            fail-if-error: true
+            files: |
+                appsettings.json
+            patch-syntax: |
+                = /ConnectionStrings/DefaultConnection => "${{ secrets.DefaultConnection }}"
+
+      - name: Add env file
+        run: |
+          echo "${{ secrets.ENV_FILE }}" > .env
+
+      - name: rsync deployments
+        uses: burnett01/rsync-deployments@7.0.1
+        with:
+          switches: -arqic
+          path: ./
+          remote_path: ${{ format('{0}/{1}', env.DIR, env.PROJECT_ID) }}
+          remote_host: ${{ env.HOST }}
+          remote_user: ${{ env.USER }}
+          remote_key: ${{ secrets.SERVER_SSH_KEY }}
+      
+
+      - name: setup SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SERVER_SSH_KEY }}
+
+      - name: build docker image
+        run: |
+            ssh -o StrictHostKeyChecking=no $USER@$HOST uname
+            ssh $USER@$HOST "cd ${{ format('{0}/{1}', env.DIR, env.PROJECT_ID) }} && docker build -t ${{ env.DOCKER_IMAGE }} ."
+
+      - name: run migrations
+        run: |
+            ssh -o StrictHostKeyChecking=no $USER@$HOST uname
+            ssh $USER@$HOST "cd ${{ format('{0}/{1}', env.DIR, env.PROJECT_ID) }} && dotnet tool restore && dotnet ef database update"
+
+      - name: run docker image
+        run: |
+            ssh -o StrictHostKeyChecking=no $USER@$HOST uname
+            ssh $USER@$HOST "cd ${{ format('{0}/{1}', env.DIR, env.PROJECT_ID) }} && docker compose down -v && docker compose up -d"
+
+      
